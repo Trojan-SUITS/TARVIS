@@ -15,6 +15,15 @@ assignees: ""
 2.
 3.
 
+## Severity
+[ CRITICAL - Security, fundamental feature failure, regression | High-Error handling failure, usability issue, race condition | Medium - Missing feature, blind spot, end-to-end discovery | Low - Visual glitch, functional quirk, nice to have, minor improvement]
+
+Expected Behavior:
+Actual Behavior:
+
+Related Tasks or Conversations: 
+
+
 ## Expected Behavior
 <!-- Describe what you expected to happen. -->
 
