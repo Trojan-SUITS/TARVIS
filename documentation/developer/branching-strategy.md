@@ -15,8 +15,11 @@ Create one branch per Clickup task. Use `<type>/<description>` with lowercase wo
 | --- | --- |
 | `feature/` | `feature/telemetry-dashboard` |
 | `bugfix/` | `bugfix/navigation-marker` |
+| `hotfix/` | `hotfix/rendering-error` |
 | `docs/` | `docs/development-guide` |
 | `chore/` | `chore/update-nodeversion` |
+| `refactor/` | `refactor/simplify-routing` |
+| `test/` | `test/smoke-test` |
 
 Start routine work from the latest remote `developer`:
 
@@ -51,9 +54,9 @@ Use the Conventional Commits format `<type>(<optional-scope>): <description>`.
 | `feat` | `feat(telemetry): add oxygen level display` |
 | `fix` | `fix(navigation): correct marker position` |
 | `docs` | `docs: update branching guide` |
+| `chore` | `chore: update Unity packages` |
 | `refactor` | `refactor(ui): simplify panel controller` |
 | `test` | `test: add telemetry validation tests` |
-| `chore` | `chore: update Unity packages` |
 
 - Keep each commit focused on one logical change and avoid grouping unrelated changes together.
 - Use concise, descriptive commit messages in the imperative mood (e.g., `add` or `fix`).
