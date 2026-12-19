@@ -9,6 +9,7 @@
 Use pull requests for ALL changes to either primary branch.
 
 ## Name and create task branches
+
 Create one branch per Clickup task. Use `<type>/<description>` with lowercase words separated by hyphens. Include an issue number after the type when one is available, such as `feature/42-telemetry-dashboard`.
 
 | Type | Example |
@@ -66,7 +67,7 @@ Use the Conventional Commits format `<type>(<optional-scope>): <description>`.
 ## Review and merge
 
 1. Open a pull request against the appropriate target. Use a draft if you want early feedback.
-2. In the description, summarize the change, link the corresponding clickup task (assuming there is one), and record what you tested. For Unity changes, include the relevant scene or platform and any manual verification steps. 
+2. In the description, summarize the change, link the corresponding clickup task (assuming there is one), and record what you tested. For Unity changes, include the relevant scene or platform and any manual verification steps.
 3. Get approval from at least two teammates. Resolve review comments and conflicts, and ensure any required checks pass. Ask for another look after substantive changes from this step.
 4. Squash merge task pull requests so each task produces one commit on its target branch. Use a descriptive pull request title for the squash commit and delete the task branch after merging to reduce clutter.
 5. Use a merge commit for pull requests between `developer` and `main` so both branches retain their shared Git history. For a release, verify the integrated changes and include the verification results in the release pull request.
