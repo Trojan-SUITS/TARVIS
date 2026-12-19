@@ -17,7 +17,7 @@ Unity-specific exclusions are scoped to the nested `TARVIS/` application, alongs
 
 ## Verify a rule
 
-Run `git check-ignore -v -- path/to/file` to see why an untracked file is ignored. 
+Run `git check-ignore -v -- path/to/file` to see why an untracked file is ignored.
 
 Use `git status --short --ignored` to inspect local exclusions.
 
