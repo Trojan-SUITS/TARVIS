@@ -2,7 +2,7 @@ name: Unity tests (GameCI)
 
 on:
   workflow_dispatch:
-  pullrequest:
+  pull_request:
     branches:
       - main
       - developer
