@@ -2,6 +2,10 @@ name: Unity tests (GameCI)
 
 on:
   workflow_dispatch:
+  pullrequest:
+    branches:
+      - main
+      - developer
 
 permissions:
   contents: read
@@ -18,7 +22,7 @@ jobs:
         id: tests
         uses: game-ci/unity-test-runner@v4
         env:
-          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
         with:
