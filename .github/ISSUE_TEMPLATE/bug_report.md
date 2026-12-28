@@ -1,11 +1,3 @@
----
-name: Bug report
-about: Report an application issue
-title: "[Bug]: "
-labels: bug
-assignees: ""
----
-
 ## Description
 <!-- Clearly describe the issue. What is going wrong? -->
 
@@ -48,5 +40,5 @@ Related Tasks or Conversations:
 ## Relevant Logs
 <!-- Include relevant logs or error output. Remove passwords, tokens, and personal information. -->
 
-```text
+```text ```
 Paste logs here.
