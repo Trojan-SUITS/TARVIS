@@ -1,16 +1,29 @@
 # Local Git checks
 
-Install once per clone from the repository root with Git and Python 3.11.
-The first install needs network access to download tools from PyPI.
+## Prerequisites
+
+- Install [Git](https://git-scm.com/downloads) and check `git --version`.
+- Install [Python 3](https://www.python.org/downloads/) with `venv` and `pip`.
+  Check `py -3 --version` on Windows or `python3 --version` on macOS and Linux.
+  [pre-commit 4.3.0](https://pypi.org/project/pre-commit/4.3.0/) requires Python 3.9 or newer.
+  Python 3.11 was used for the original Windows setup. Other compatible versions work too.
+- Allow access to PyPI for the initial installation.
+
+Run the commands for your platform once per clone from the repository root.
+`requirements.txt` pins the tested pre-commit release so contributors use the same runner.
+The runner installs each hook's dependencies from `.pre-commit-config.yaml` in isolated environments.
 Keep the virtual environment in place. Git uses its interpreter automatically.
 
 ## Windows PowerShell
 
+If the Python launcher (`py`) is unavailable, check `python --version` and
+replace `py -3` with `python` below.
+
 ```powershell
 $hooks = "$HOME\.venvs\tarvis-hooks"
-py -3.11 -m venv $hooks
+py -3 -m venv $hooks
 $python = "$hooks\Scripts\python.exe"
-& $python -m pip install pre-commit==4.3.0
+& $python -m pip install -r requirements.txt
 & $python -m pre_commit install --install-hooks
 & $python -m pre_commit run --all-files
 ```
@@ -18,9 +31,9 @@ $python = "$hooks\Scripts\python.exe"
 ## macOS and Linux
 
 ```sh
-python3.11 -m venv ~/.venvs/tarvis-hooks
-source ~/.venvs/tarvis-hooks/bin/activate
-python -m pip install pre-commit==4.3.0
+python3 -m venv ~/.venvs/tarvis-hooks
+. ~/.venvs/tarvis-hooks/bin/activate
+python -m pip install -r requirements.txt
 pre-commit install --install-hooks
 pre-commit run --all-files
 ```
