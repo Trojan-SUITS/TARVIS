@@ -6,6 +6,11 @@ on:
     branches:
       - main
       - developer
+    paths:
+      - 'TARVIS/Assets/**'
+      - 'TARVIS/Packages/**'
+      - 'TARVIS/ProjectSettings/**'
+      - '.github/workflows/unity-tests.yml'
 
 permissions:
   contents: read
@@ -21,7 +26,7 @@ jobs:
           lfs: true
       - name: Run Unity tests
         id: tests
-        uses: game-ci/unity-test-runner@v4
+        uses: game-ci/unity-test-runner@bc6f9fd0366fedf9f18b938c5e7a8e9d9714269a # v4.4.1
         env:
           UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
