@@ -54,10 +54,6 @@ Stopping preserves the container's working data; bringing the project down remov
 
 The [Unity tests workflow](../../.github/workflows/unity-tests.yml) uses [GameCI's test runner](https://game.ci/docs/github/test-runner/) on a Linux GitHub-hosted runner. GameCI selects its editor image using `TARVIS/ProjectSettings/ProjectVersion.txt` and runs EditMode and PlayMode tests.
 
-For the configured Personal license workflow, follow [GameCI activation](https://game.ci/docs/github/activation/) and add the `UNITY_LICENSE`, `UNITY_EMAIL`, and `UNITY_PASSWORD` secrets in GitHub repository settings. Run the workflow manually from the Actions tab once it is present on the default branch. This keeps licensing setup and validation separate from the team's required PR checks until it has been verified.
-
-Linux editor tests cover code that can execute there. HoloLens device interaction and the Windows UWP build require Windows build tooling and appropriate physical or simulated hardware. Use the host Unity editor for interactive development; no Unity license belongs in the Dockerfile or committed environment files.
-
 ## Troubleshooting
 
 - Docker daemon unavailable — start Docker Desktop and retry `docker version`.
