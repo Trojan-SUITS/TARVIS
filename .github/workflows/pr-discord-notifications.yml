@@ -14,9 +14,10 @@ on:
   push:
     branches: [main, developer]
 
-# if you push a few times in a row, only the newest push gets a message
+# if you push a few times in a row or request a few reviewers at once, only the newest one gets a message
+# pushes and review requests have their own groups, so they don't cancel each other
 concurrency:
-  group: pr-${{ github.event.pull_request.number }}-${{ github.event.action == 'synchronize' && 'push' || github.run_id }}
+  group: pr-${{ github.event.pull_request.number }}-${{ (github.event.action == 'synchronize' || github.event.action == 'review_requested') && github.event.action || github.run_id }}
   cancel-in-progress: true
 
 # read only, this workflow can't change anything in the repo
@@ -39,9 +40,9 @@ jobs:
       github.event_name == 'pull_request_review')
 
     steps:
-      # gives a newer push time to cancel this one
-      - name: Wait for more pushes
-        if: github.event.action == 'synchronize'
+      # gives a newer push or review request time to cancel this one
+      - name: Wait for more pushes or review requests
+        if: github.event.action == 'synchronize' || github.event.action == 'review_requested'
         run: sleep 15
 
       # only downloads the code, nothing in it gets run

@@ -51,6 +51,7 @@ We keep these quiet so the channel doesn't get spammed:
 - **Drafts:** only opening it, review requests, reviews and comments post until it's marked ready.
 - **Comments on lines of code:** you get one card for the whole review. It shows the summary the reviewer wrote, not each line comment. Click the title to read those on GitHub.
 - **A few pushes in a row:** you get one card for the newest push. The older runs show as cancelled in the Actions tab, which is normal.
+- **A few reviewers at once:** you get one card, not one for each person. The other runs show as cancelled too.
 
 Pull requests from forks or Dependabot don't get our secret from GitHub, so most of their runs fail. Comments and merge conflicts on them still post.
 
