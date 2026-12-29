@@ -17,7 +17,7 @@ USC Trojan SUITS project for NASA SUITS 2026–27.
   - [examples/](documentation/examples/) — Worked examples, sample data, and feature-specific illustrations. Organize additional examples into subfolders as needed.
 - `.github/workflows/` contains GitHub Actions workflow definitions.
 
-Standalone supporting services or mock APIs can be added under `services/` when needed. AI model training and conversion code can live under `ai/`, with any tests for standalone components kept alongside their source.
+The local NASA TSS simulator is containerized under `services/tss/`. See the [Docker development guide](documentation/developer/docker.md) for setup and testing. AI model training and conversion code can live under `ai/`, with any tests for standalone components kept alongside their source.
 
 ## Development
 

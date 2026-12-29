@@ -25,6 +25,7 @@ Start routine work from the latest remote `developer`:
 
 ```bash
 git fetch origin
+git pull
 git switch --no-track -c `<type>/<description>` `origin/developer`
 git push -u origin `<type>/<description>`
 ```
@@ -37,6 +38,7 @@ Update from the pull request’s target branch when you resume work after a brea
 
 ```bash
 git fetch origin
+git pull
 git merge origin/developer
 git push
 ```

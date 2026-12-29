@@ -1,0 +1,17 @@
+services:
+  tss:
+    build:
+      context: ./services/tss
+    image: tarvis/tss:2027
+    # NASA's server treats readable stdin (including EOF) as a shutdown request.
+    stdin_open: true
+    ports:
+      - "${TSS_BIND_ADDRESS:-127.0.0.1}:14141:14141/tcp"
+      - "${TSS_BIND_ADDRESS:-127.0.0.1}:14141-14151:14141-14151/udp"
+    healthcheck:
+      # TSS binds to the container's non-loopback interface.
+      test: ["CMD-SHELL", "curl --fail --silent --max-time 5 http://$$(hostname -i):14141/ > /dev/null"]
+      interval: 10s
+      timeout: 6s
+      retries: 5
+      start_period: 15s
