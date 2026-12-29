@@ -1,0 +1,61 @@
+# CodeRabbit settings for TARVIS.
+# Reference: https://docs.coderabbit.ai/reference/configuration
+language: en-US
+
+reviews:
+  profile: chill
+  high_level_summary: true
+  review_status: true
+  poem: false
+
+  auto_review:
+    enabled: true
+    drafts: false
+    auto_incremental_review: true
+    # The default branch is always reviewed. Task pull requests target developer.
+    base_branches:
+      - "^developer$"
+
+  # Advisory only: CodeRabbit comments, and teammates approve.
+  auto_approvals:
+    enabled: false
+
+  # Skip generated and serialized Unity files.
+  path_filters:
+    - "!**/*.meta"
+    - "!**/*.unity"
+    - "!**/*.prefab"
+    - "!**/*.asset"
+    - "!**/*.mat"
+    - "!**/*.tgz"
+    - "!**/Packages/packages-lock.json"
+
+  path_instructions:
+    - path: "**/*.cs"
+      instructions: |
+        Unity 2022.3 C# for a HoloLens 2 astronaut HUD (TARVIS). Prioritize real bugs over style.
+        clang-format already checks formatting, so do not comment on it.
+        - Flag Unity API calls made off the main thread.
+        - Flag event subscriptions, sockets, threads and coroutines that are never cleaned up.
+        - Flag allocations, Find calls and GetComponent calls inside Update, LateUpdate or FixedUpdate.
+          HoloLens 2 has a tight frame budget.
+        - Flag unhandled null references and empty catch blocks.
+        - AI models must not run on the headset. Flag code that adds on-device inference.
+    - path: "**/{Telemetry,Warnings,MissionState}/**/*.cs"
+      instructions: |
+        Telemetry and warnings affect crew safety decisions.
+        - Check units, ranges and threshold directions for oxygen, pressure, battery and heart rate.
+        - Missing, stale or malformed telemetry must be shown as such, never as a normal value.
+        - Network code needs timeouts, error handling and clean shutdown.
+    - path: "**/Voice/**/*.cs"
+      instructions: |
+        - Voice commands must check recognition confidence before acting.
+        - Commands that change mission state need confirmation or a way to undo.
+        - Microphone and service failures need a visible fallback.
+    - path: "**/{Navigation,Procedures}/**/*.cs"
+      instructions: |
+        - Check index bounds, step order and coordinate frame conversions.
+        - Procedure steps must never be skipped or repeated silently.
+    - path: "**/*.{yml,yaml}"
+      instructions: |
+        Check that workflows use least-privilege permissions and never print secrets.
