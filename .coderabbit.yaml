@@ -31,6 +31,15 @@ reviews:
     - "!**/Packages/packages-lock.json"
 
   path_instructions:
+    - path: "**/*"
+      instructions: |
+        Only comment on lines changed in this pull request. Do not report existing problems in
+        unchanged code, unless this change causes or exposes them.
+        Skip low-value suggestions. Comment when something is broken, unsafe or misleading.
+    - path: "**/*.md"
+      instructions: |
+        - Commands with placeholders are guidance to type out, not to copy and paste.
+        - Descriptions of folders that are still empty are fine. The project is being scaffolded.
     - path: "**/*.cs"
       instructions: |
         Unity 2022.3 C# for a HoloLens 2 astronaut HUD (TARVIS). Prioritize real bugs over style.
