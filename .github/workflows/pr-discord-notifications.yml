@@ -5,7 +5,7 @@ name: PR Notifications to Discord
 # events that start this workflow
 on:
   pull_request:
-    types: [opened, ready_for_review, synchronize, reopened, review_requested, closed]
+    types: [opened, ready_for_review, reopened, review_requested, closed]
   issue_comment:
     types: [created]
   pull_request_review:
@@ -14,10 +14,9 @@ on:
   push:
     branches: [main, developer]
 
-# if you push a few times in a row or request a few reviewers at once, only the newest one gets a message
-# pushes and review requests have their own groups, so they don't cancel each other
+# if you request a few reviewers at once, only the newest request gets a message and it pings all of them
 concurrency:
-  group: pr-${{ github.event.pull_request.number }}-${{ (github.event.action == 'synchronize' || github.event.action == 'review_requested') && github.event.action || github.run_id }}
+  group: pr-${{ github.event.pull_request.number }}-${{ github.event.action == 'review_requested' && 'review' || github.run_id }}
   cancel-in-progress: true
 
 # read only, this workflow can't change anything in the repo
@@ -30,7 +29,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30  # stops a stuck run, GitHub's default is 6 hours
     # what gets posted to discord:
-    #   - pull requests: opened, reopened, marked ready, new commits, review requests, reviews, comments, merge conflicts, merged and closed
+    #   - pull requests: opened, reopened, marked ready, review requests, reviews, comments, merge conflicts, merged and closed
     #   - drafts: only when opened, review requests, reviews and comments
     if: >-
       (github.event_name != 'issue_comment' || github.event.issue.pull_request) &&
@@ -40,9 +39,9 @@ jobs:
       github.event_name == 'pull_request_review')
 
     steps:
-      # gives a newer push or review request time to cancel this one
-      - name: Wait for more pushes or review requests
-        if: github.event.action == 'synchronize' || github.event.action == 'review_requested'
+      # gives a newer review request time to cancel this one
+      - name: Wait for more review requests
+        if: github.event.action == 'review_requested'
         run: sleep 15
 
       # only downloads the code, nothing in it gets run
@@ -57,19 +56,24 @@ jobs:
         env:
           WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           GITHUB_TOKEN: ${{ github.token }}
+          DISCORD_USERS: ${{ secrets.DISCORD_USERS }}
         run: |
           import json
           import os
           import subprocess
           import time
           import urllib.request
+          from datetime import datetime, timedelta
 
           WEBHOOK_URL = os.getenv("WEBHOOK_URL")
           GITHUB_TOKEN = os.getenv("GITHUB_TOKEN")
 
+          # who to @ in Discord, one "github username: discord id" per line
+          # it's a secret so people can't look up our Discord accounts, this repo is public
+          DISCORD_USERS = os.getenv("DISCORD_USERS")
+
           # colors for the bar on the left side of the card
           GREEN = 0x2ECC71
-          BLUE = 0x3498DB
           YELLOW = 0xF1C40F
           ORANGE = 0xE67E22
           PURPLE = 0x9B59B6
@@ -82,7 +86,6 @@ jobs:
               "draft_opened": ("📝 Draft opened", GRAY),
               "ready_for_review": ("🟢 Ready for review", GREEN),
               "reopened": ("🟢 Reopened", GREEN),
-              "synchronize": ("🔵 New commits pushed", BLUE),
               "review_requested": ("🟡 Review requested", YELLOW),
               "approved": ("✅ Approved", GREEN),
               "changes_requested": ("🟠 Changes requested", ORANGE),
@@ -94,7 +97,7 @@ jobs:
           }
 
           # extra line on the merge conflict card
-          CONFLICT_NOTE = "New pushes and reviews won't show up here until this is fixed. Comments still will."
+          CONFLICT_NOTE = "Reviews won't show up here until this is fixed. Comments still will."
 
           # Helper functions, in the same order as the card:
           #
@@ -133,6 +136,29 @@ jobs:
               return footer
 
           # Smaller helpers that the ones above use
+
+          # finds the Discord id for a GitHub username, returns nothing if they aren't on the list
+          def get_discord_id(username):
+              for line in DISCORD_USERS.splitlines():
+                  github_name, _, discord_id = line.partition(":")
+                  if github_name.strip().lower() == username.lower() and discord_id.strip().isdigit():
+                      return discord_id.strip()
+              print(f"No Discord id for {username}, so they don't get pinged")
+
+          # GitHub sends one event per reviewer, so look up everyone who was asked in the last minute
+          def get_new_reviewers(event):
+              pull_request = event["pull_request"]
+              reviewers = set()
+              if "requested_reviewer" in event:  # not there when a whole team is asked
+                  reviewers.add(event["requested_reviewer"]["login"])
+
+              a_minute_ago = datetime.fromisoformat(pull_request["updated_at"]) - timedelta(minutes=1)
+              path = f"repos/{event['repository']['full_name']}/issues/{pull_request['number']}/events?per_page=100"
+              for past_event in get_from_github(path):
+                  if past_event["event"] == "review_requested" and past_event.get("requested_reviewer"):
+                      if datetime.fromisoformat(past_event["created_at"]) >= a_minute_ago:
+                          reviewers.add(past_event["requested_reviewer"]["login"])
+              return sorted(reviewers)
 
           # returns "Name (username)", or just the username if they have no name set
           def get_name(username):
@@ -185,7 +211,7 @@ jobs:
                       time.sleep(1)  # Discord blocks too many messages at once
 
           # builds the card from top to bottom and sends it
-          def post_card(action, repo, person, pull_request, written=None):
+          def post_card(action, repo, person, pull_request, written=None, reviewers=()):
               color = STATUSES[action][1]
               send_to_discord({
                   "color": color,
@@ -195,15 +221,26 @@ jobs:
                   "url": (written or pull_request)["html_url"],
                   "description": get_description(action, written),
                   "footer": {"text": get_footer(repo, pull_request)},
-              })
+              }, reviewers)
               print(f"Sent to Discord: {action} #{pull_request['number']}")
 
-          # sends the card to the Discord channel
-          def send_to_discord(card):
+          # sends the card to the Discord channel, and pings the reviewers if there are any
+          def send_to_discord(card, reviewers=()):
               message = {
                   "embeds": [card],
                   "allowed_mentions": {"parse": []},  # stops @everyone from pinging people
               }
+              discord_ids = []
+              for username in reviewers:
+                  discord_id = get_discord_id(username)
+                  if discord_id:
+                      discord_ids.append(discord_id)
+
+              if discord_ids:
+                  # pings only work above the card, not inside it
+                  pings = " ".join(f"<@{discord_id}>" for discord_id in discord_ids)
+                  message["content"] = f"{pings} your review was requested"
+                  message["allowed_mentions"]["users"] = discord_ids  # only these people can be pinged
               request = urllib.request.Request(
                   WEBHOOK_URL,
                   data=json.dumps(message).encode(),
@@ -234,6 +271,7 @@ jobs:
           action = event["action"]
           review = event.get("review")
           comment = event.get("comment")
+          reviewers = get_new_reviewers(event) if action == "review_requested" else []
 
           # comment events keep the pull request under "issue"
           pull_request = event.get("pull_request") or event["issue"]
@@ -246,4 +284,4 @@ jobs:
           elif action == "submitted":
               action = review["state"]
 
-          post_card(action, event["repository"], event["sender"], pull_request, review or comment)
+          post_card(action, event["repository"], event["sender"], pull_request, review or comment, reviewers)
