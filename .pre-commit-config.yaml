@@ -1,0 +1,75 @@
+minimum_pre_commit_version: '4.3.0'
+repos:
+  - repo: local
+    hooks:
+      - id: sensitive-files
+        name: Block credential files
+        language: fail
+        entry: Keep credentials outside Git. Use a sanitized .env.example for documentation.
+        files: >-
+          (?ix)(^|/)(?:\.envrc|\.env(?:\.(?!(?:[^/]+\.)?(?:example|sample)$)[^/]+)?|
+          id_(?:rsa|dsa|ecdsa|ed25519)|credentials\.json|.+\.(?:pem|key|pfx|p12|jks|keystore))$
+
+      - id: unity-generated
+        name: Block generated Unity files
+        language: fail
+        entry: Remove generated Unity files from the index.
+        files: >-
+          (?ix)^(?:TARVIS/)?(?:(?:Library|Temp|Obj|Builds?|Logs|UserSettings|
+          MemoryCaptures|Recordings|\.vs)/|[^/]+\.(?:csproj|sln|slnx|user|unitypackage)$)
+
+      - id: detect-secrets
+        name: Scan for potential secrets
+        exclude: '(?i)\.meta$'
+        language: python
+        additional_dependencies: [detect-secrets==1.5.0]
+        entry: detect-secrets-hook --no-verify
+        types: [text]
+
+      # Unity asset GUIDs trigger the hexadecimal entropy heuristic.
+      - id: detect-secrets-meta
+        name: Scan Unity metadata for secrets
+        files: '(?i)\.meta$'
+        language: python
+        additional_dependencies: [detect-secrets==1.5.0]
+        entry: detect-secrets-hook --no-verify --disable-plugin HexHighEntropyString
+        types: [text]
+
+      # Leave the bundled Unity tutorial untouched by formatting hooks.
+      - id: csharp-format
+        name: Check C# formatting
+        language: python
+        additional_dependencies: [clang-format==19.1.7]
+        entry: clang-format --dry-run --Werror --style=file --fallback-style=Microsoft
+        files: '(?i)\.cs$'
+        exclude: '^TARVIS/Assets/TutorialInfo/'
+
+      - id: markdown-lint
+        name: Lint Markdown
+        language: python
+        additional_dependencies: [pymarkdownlnt==0.9.31]
+        entry: pymarkdown --disable-rules MD013,MD033 scan
+        files: '(?i)\.(md|markdown)$'
+
+      - id: check-yaml
+        name: Validate YAML
+        language: python
+        additional_dependencies: [pre-commit-hooks==5.0.0]
+        entry: check-yaml
+        types: [yaml]
+
+      - id: trailing-whitespace
+        name: Trim trailing whitespace
+        language: python
+        additional_dependencies: [pre-commit-hooks==5.0.0]
+        entry: trailing-whitespace-fixer --markdown-linebreak-ext=md,markdown
+        files: '(?i)\.(cs|md|markdown|ya?ml|py|sh|ps1)$'
+        exclude: '^TARVIS/Assets/TutorialInfo/'
+
+      - id: end-of-file-fixer
+        name: Ensure a final newline
+        language: python
+        additional_dependencies: [pre-commit-hooks==5.0.0]
+        entry: end-of-file-fixer
+        files: '(?i)\.(cs|md|markdown|ya?ml|py|sh|ps1)$'
+        exclude: '^TARVIS/Assets/TutorialInfo/'
