@@ -1,0 +1,287 @@
+# Posts pull request activity to Discord
+# Setup steps and the full list of events are in documentation/developer/pr-discord-notifications.md
+name: PR Notifications to Discord
+
+# events that start this workflow
+on:
+  pull_request:
+    types: [opened, ready_for_review, reopened, review_requested, closed]
+  issue_comment:
+    types: [created]
+  pull_request_review:
+    types: [submitted]
+  # A push to main or developer can give open pull requests into that branch a merge conflict
+  push:
+    branches: [main, developer]
+
+# if you request a few reviewers at once, only the newest request gets a message and it pings all of them
+concurrency:
+  group: pr-${{ github.event.pull_request.number }}-${{ github.event.action == 'review_requested' && 'review' || github.run_id }}
+  cancel-in-progress: true
+
+# read only, this workflow can't change anything in the repo
+permissions:
+  pull-requests: read  # look up open pull requests and branch names
+  contents: read       # download the code to check for merge conflicts
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30  # stops a stuck run, GitHub's default is 6 hours
+    # what gets posted to discord:
+    #   - pull requests: opened, reopened, marked ready, review requests, reviews, comments, merge conflicts, merged and closed
+    #   - drafts: only when opened, review requests, reviews and comments
+    if: >-
+      (github.event_name != 'issue_comment' || github.event.issue.pull_request) &&
+      (!github.event.pull_request.draft ||
+      github.event.action == 'opened' ||
+      github.event.action == 'review_requested' ||
+      github.event_name == 'pull_request_review')
+
+    steps:
+      # gives a newer review request time to cancel this one
+      - name: Wait for more review requests
+        if: github.event.action == 'review_requested'
+        run: sleep 15
+
+      # only downloads the code, nothing in it gets run
+      - name: Get the code to check for conflicts
+        if: github.event_name == 'push'
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Post to Discord
+        shell: python
+        env:
+          WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          GITHUB_TOKEN: ${{ github.token }}
+          DISCORD_USERS: ${{ secrets.DISCORD_USERS }}
+        run: |
+          import json
+          import os
+          import subprocess
+          import time
+          import urllib.request
+          from datetime import datetime, timedelta
+
+          WEBHOOK_URL = os.getenv("WEBHOOK_URL")
+          GITHUB_TOKEN = os.getenv("GITHUB_TOKEN")
+
+          # who to @ in Discord, one "github username: discord id" per line
+          # it's a secret so people can't look up our Discord accounts, this repo is public
+          DISCORD_USERS = os.getenv("DISCORD_USERS")
+
+          # colors for the bar on the left side of the card
+          GREEN = 0x2ECC71
+          YELLOW = 0xF1C40F
+          ORANGE = 0xE67E22
+          PURPLE = 0x9B59B6
+          RED = 0xE74C3C
+          GRAY = 0x95A5A6
+
+          # text and color for each event, edit these to change the messages
+          STATUSES = {
+              "opened": ("🟢 Opened", GREEN),
+              "draft_opened": ("📝 Draft opened", GRAY),
+              "ready_for_review": ("🟢 Ready for review", GREEN),
+              "reopened": ("🟢 Reopened", GREEN),
+              "review_requested": ("🟡 Review requested", YELLOW),
+              "approved": ("✅ Approved", GREEN),
+              "changes_requested": ("🟠 Changes requested", ORANGE),
+              "commented": ("💬 Reviewed with comments", GRAY),
+              "created": ("💬 New comment", GRAY),
+              "conflict": ("⚠️ Merge conflict", ORANGE),
+              "merged": ("🟣 Merged", PURPLE),
+              "closed": ("🔴 Closed without merging", RED),
+          }
+
+          # extra line on the merge conflict card
+          CONFLICT_NOTE = "Reviews won't show up here until this is fixed. Comments still will."
+
+          # Helper functions, in the same order as the card:
+          #
+          #   Name (username)       get_person
+          #   #12 Title             get_title
+          #   Status                get_description
+          #   > what they wrote
+          #   repo • branch         get_footer
+          #   Author: Name
+
+          # top of the card: avatar and name of who did it
+          def get_person(person):
+              return {"name": get_name(person["login"]), "icon_url": person["avatar_url"]}
+
+          # title of the card, Discord allows up to 256 characters
+          def get_title(pull_request):
+              return f"#{pull_request['number']} {pull_request['title']}"[:256]
+
+          # middle of the card: the status, then what the person wrote if there is anything
+          def get_description(action, written):
+              status = STATUSES[action][0]
+              description = f"**{status}**"
+              if action == "conflict":
+                  description += f"\n{CONFLICT_NOTE}"
+              if written and written["body"]:
+                  description += f"\n>>> {written['body'][:500]}"
+              return description
+
+          # bottom of the card: repo and branch, then the author
+          def get_footer(repo, pull_request):
+              footer = repo["name"]
+              branch = get_branch(repo, pull_request)
+              if branch:
+                  footer += f" • {branch}"
+              footer += f"\nAuthor: {get_name(pull_request['user']['login'])}"
+              return footer
+
+          # Smaller helpers that the ones above use
+
+          # finds the Discord id for a GitHub username, returns nothing if they aren't on the list
+          def get_discord_id(username):
+              for line in DISCORD_USERS.splitlines():
+                  github_name, _, discord_id = line.partition(":")
+                  if github_name.strip().lower() == username.lower() and discord_id.strip().isdigit():
+                      return discord_id.strip()
+              print(f"No Discord id for {username}, so they don't get pinged")
+
+          # GitHub sends one event per reviewer, so look up everyone who was asked in the last minute
+          def get_new_reviewers(event):
+              pull_request = event["pull_request"]
+              reviewers = set()
+              if "requested_reviewer" in event:  # not there when a whole team is asked
+                  reviewers.add(event["requested_reviewer"]["login"])
+
+              a_minute_ago = datetime.fromisoformat(pull_request["updated_at"]) - timedelta(minutes=1)
+              path = f"repos/{event['repository']['full_name']}/issues/{pull_request['number']}/events?per_page=100"
+              for past_event in get_from_github(path):
+                  if past_event["event"] == "review_requested" and past_event.get("requested_reviewer"):
+                      if datetime.fromisoformat(past_event["created_at"]) >= a_minute_ago:
+                          reviewers.add(past_event["requested_reviewer"]["login"])
+              return sorted(reviewers)
+
+          # returns "Name (username)", or just the username if they have no name set
+          def get_name(username):
+              name = get_from_github(f"users/{username}").get("name")
+              if name:
+                  return f"{name} ({username})"
+              else:
+                  return username
+
+          # comment events don't have the branch name, so look it up for those
+          def get_branch(repo, pull_request):
+              if "head" not in pull_request:
+                  pull_request = get_from_github(f"repos/{repo['full_name']}/pulls/{pull_request['number']}")
+              if pull_request:
+                  return pull_request["head"]["ref"]
+
+          # gets data from GitHub, returns nothing if it fails so the message still sends
+          def get_from_github(path):
+              try:
+                  request = urllib.request.Request(
+                      f"https://api.github.com/{path}",
+                      headers={"Authorization": f"Bearer {GITHUB_TOKEN}"},
+                  )
+                  with urllib.request.urlopen(request, timeout=10) as response:
+                      return json.load(response)
+              except Exception as e:
+                  print(f"Couldn't get {path}: {e}")
+                  return {}
+
+          # checks if a pull request would conflict with a version of the branch it merges into, without merging it
+          def has_conflict(main_commit, pull_request):
+              result = subprocess.run(
+                  ["git", "merge-tree", "--write-tree", main_commit, pull_request["head"]["sha"]],
+                  stdout=subprocess.DEVNULL,
+              )
+              return result.returncode == 1
+
+          # posts about open pull requests that this push to main or developer gave a conflict
+          def post_new_conflicts(event):
+              repo = event["repository"]
+              base = os.getenv("GITHUB_REF_NAME")
+              for pull_request in get_from_github(f"repos/{repo['full_name']}/pulls?base={base}&per_page=100"):
+                  if pull_request["draft"]:
+                      continue
+                  subprocess.run(["git", "fetch", "--quiet", "origin", f"pull/{pull_request['number']}/head"])
+
+                  # if it already had a conflict before this push, it already got a card
+                  if has_conflict(event["after"], pull_request) and not has_conflict(event["before"], pull_request):
+                      post_card("conflict", repo, pull_request["user"], pull_request)
+                      time.sleep(1)  # Discord blocks too many messages at once
+
+          # builds the card from top to bottom and sends it
+          def post_card(action, repo, person, pull_request, written=None, reviewers=()):
+              color = STATUSES[action][1]
+              send_to_discord({
+                  "color": color,
+                  "author": get_person(person),
+                  "title": get_title(pull_request),
+                  # links to the review or comment if there is one
+                  "url": (written or pull_request)["html_url"],
+                  "description": get_description(action, written),
+                  "footer": {"text": get_footer(repo, pull_request)},
+              }, reviewers)
+              print(f"Sent to Discord: {action} #{pull_request['number']}")
+
+          # sends the card to the Discord channel, and pings the reviewers if there are any
+          def send_to_discord(card, reviewers=()):
+              message = {
+                  "embeds": [card],
+                  "allowed_mentions": {"parse": []},  # stops @everyone from pinging people
+              }
+              discord_ids = []
+              for username in reviewers:
+                  discord_id = get_discord_id(username)
+                  if discord_id:
+                      discord_ids.append(discord_id)
+
+              if discord_ids:
+                  # pings only work above the card, not inside it
+                  pings = " ".join(f"<@{discord_id}>" for discord_id in discord_ids)
+                  message["content"] = f"{pings} your review was requested"
+                  message["allowed_mentions"]["users"] = discord_ids  # only these people can be pinged
+              request = urllib.request.Request(
+                  WEBHOOK_URL,
+                  data=json.dumps(message).encode(),
+                  headers={
+                      "Content-Type": "application/json",
+                      "User-Agent": "discord-notifications",  # Discord blocks Python's default one
+                  },
+              )
+              try:
+                  urllib.request.urlopen(request, timeout=30)
+              except urllib.error.HTTPError as e:
+                  exit(f"Discord didn't accept the message: {e} {e.read().decode()}")
+
+          # Main code
+
+          if not WEBHOOK_URL:
+              exit("The DISCORD_WEBHOOK_URL secret is missing, add it in the repo settings")
+
+          # GitHub saves everything about the event in this file
+          with open(os.getenv("GITHUB_EVENT_PATH")) as file:
+              event = json.load(file)
+
+          # a push to main or developer isn't about one pull request, so check all the open ones and stop here
+          if os.getenv("GITHUB_EVENT_NAME") == "push":
+              post_new_conflicts(event)
+              exit()
+
+          action = event["action"]
+          review = event.get("review")
+          comment = event.get("comment")
+          reviewers = get_new_reviewers(event) if action == "review_requested" else []
+
+          # comment events keep the pull request under "issue"
+          pull_request = event.get("pull_request") or event["issue"]
+
+          # "opened", "closed" and "submitted" can mean different things, so be more specific
+          if action == "opened" and pull_request["draft"]:
+              action = "draft_opened"
+          elif action == "closed" and pull_request["merged"]:
+              action = "merged"
+          elif action == "submitted":
+              action = review["state"]
+
+          post_card(action, event["repository"], event["sender"], pull_request, review or comment, reviewers)
